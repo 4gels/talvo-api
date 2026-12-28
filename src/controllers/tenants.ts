@@ -1,22 +1,21 @@
 import { Request, Response } from 'express';
-import { PrismaClient } from '@prisma/client';
+import { prisma } from '../models';
 import { LicenseManager } from '../utils/license';
 import { hashPassword } from '../utils/security';
 
-const prisma = new PrismaClient();
-
 export class TenantsController {
+
   async getAll(req: Request, res: Response) {
     try {
       const { skip = 0, limit = 100 } = req.query;
-      
+
       const tenants = await prisma.tenant.findMany({
         where: { is_deleted: false },
         skip: Number(skip),
         take: Number(limit),
         orderBy: { created_at: 'desc' }
       });
-      
+
       res.json(tenants);
     } catch (error) {
       res.status(500).json({ error: 'Failed to fetch tenants' });
@@ -26,15 +25,15 @@ export class TenantsController {
   async getById(req: Request, res: Response) {
     try {
       const { id } = req.params;
-      
+
       const tenant = await prisma.tenant.findFirst({
         where: { id: Number(id), is_deleted: false }
       });
-      
+
       if (!tenant) {
         return res.status(404).json({ error: 'Tenant not found' });
       }
-      
+
       res.json(tenant);
     } catch (error) {
       res.status(500).json({ error: 'Failed to fetch tenant' });
@@ -47,28 +46,27 @@ export class TenantsController {
   async create(req: Request, res: Response) {
     try {
       const data = req.body;
-      
+
       // ✅ التحقق من وجود الاسم
       const existing = await prisma.tenant.findFirst({
         where: { name: data.name, is_deleted: false }
       });
-      
+
       if (existing) {
         return res.status(400).json({ error: 'Tenant name already exists' });
       }
-      
+
       // ✅ توليد مفتاح التفعيل
       const licenseInfo = LicenseManager.generateLicenseKey(
         data.name,
         data.subscription_days || 365
       );
-      
       const dbName = LicenseManager.createDbName(licenseInfo.license_key);
-      
+
       // ✅ حساب تاريخ الانتهاء
       const expiryDate = new Date();
       expiryDate.setDate(expiryDate.getDate() + (data.subscription_days || 365));
-      
+
       // ✅ إنشاء المستأجر (مع كل الحقول)
       const tenant = await prisma.tenant.create({
         data: {
@@ -102,7 +100,7 @@ export class TenantsController {
           can_import_data: data.can_import_data ?? false,
           can_manage_roles: data.can_manage_roles ?? false,
           can_view_audit_log: data.can_view_audit_log ?? false,
-          
+
           // ✅ حقول السيرفر (Cloudflare)
           is_primary_server: data.is_primary_server ?? false,
           primary_server_url: data.primary_server_url ?? null,
@@ -110,26 +108,26 @@ export class TenantsController {
           primary_server_port: data.primary_server_port ?? 5000,
           is_online: data.is_online ?? false,
           last_heartbeat: data.last_heartbeat ? new Date(data.last_heartbeat) : null,
-          
-          // ✅ ✅ ✅ حقول Nebula VPN
+
+          // ✅ حقول Nebula VPN (محفوظة للتوافق)
           nebula_enabled: data.nebula_enabled ?? false,
           nebula_lighthouse_ip: data.nebula_lighthouse_ip ?? null,
           nebula_lighthouse_port: data.nebula_lighthouse_port ?? 4242,
           nebula_network: data.nebula_network ?? null,
           nebula_public_ip: data.nebula_public_ip ?? null,
           nebula_last_sync: data.nebula_last_sync ? new Date(data.nebula_last_sync) : null,
-          
-          // ✅ ✅ ✅ حقول المتجر
+
+          // ✅ حقول المتجر
           shop_url: data.shop_url ?? null,
           shop_enabled: data.shop_enabled ?? false,
           shop_slug: data.shop_slug ?? null,
         }
       });
-      
+
       // ✅ إنشاء مستخدم admin
       const adminPassword = 'admin123';
       const adminUsername = `admin_${tenant.id}`;
-      
+
       const adminUser = await prisma.user.create({
         data: {
           username: adminUsername,
@@ -142,7 +140,7 @@ export class TenantsController {
           tenant_id: tenant.id
         }
       });
-      
+
       res.status(201).json({
         success: true,
         tenant,
@@ -164,22 +162,22 @@ export class TenantsController {
     try {
       const { id } = req.params;
       const data = req.body;
-      
+
       const tenant = await prisma.tenant.findFirst({
         where: { id: Number(id), is_deleted: false }
       });
-      
+
       if (!tenant) {
         return res.status(404).json({ error: 'Tenant not found' });
       }
-      
+
       let subscriptionExpiry = tenant.subscription_expiry;
       if (data.subscription_days) {
         const newExpiry = new Date();
         newExpiry.setDate(newExpiry.getDate() + data.subscription_days);
         subscriptionExpiry = newExpiry;
       }
-      
+
       const updated = await prisma.tenant.update({
         where: { id: Number(id) },
         data: {
@@ -211,7 +209,7 @@ export class TenantsController {
           can_import_data: data.can_import_data ?? tenant.can_import_data,
           can_manage_roles: data.can_manage_roles ?? tenant.can_manage_roles,
           can_view_audit_log: data.can_view_audit_log ?? tenant.can_view_audit_log,
-          
+
           // ✅ حقول السيرفر (Cloudflare)
           is_primary_server: data.is_primary_server ?? tenant.is_primary_server,
           primary_server_url: data.primary_server_url ?? tenant.primary_server_url,
@@ -219,22 +217,22 @@ export class TenantsController {
           primary_server_port: data.primary_server_port ?? tenant.primary_server_port,
           is_online: data.is_online ?? tenant.is_online,
           last_heartbeat: data.last_heartbeat ? new Date(data.last_heartbeat) : tenant.last_heartbeat,
-          
-          // ✅ ✅ ✅ حقول Nebula VPN
+
+          // ✅ حقول Nebula VPN (للتوافق)
           nebula_enabled: data.nebula_enabled ?? tenant.nebula_enabled,
           nebula_lighthouse_ip: data.nebula_lighthouse_ip ?? tenant.nebula_lighthouse_ip,
           nebula_lighthouse_port: data.nebula_lighthouse_port ?? tenant.nebula_lighthouse_port,
           nebula_network: data.nebula_network ?? tenant.nebula_network,
           nebula_public_ip: data.nebula_public_ip ?? tenant.nebula_public_ip,
           nebula_last_sync: data.nebula_last_sync ? new Date(data.nebula_last_sync) : tenant.nebula_last_sync,
-          
-          // ✅ ✅ ✅ حقول المتجر
+
+          // ✅ حقول المتجر
           shop_url: data.shop_url ?? tenant.shop_url,
           shop_enabled: data.shop_enabled ?? tenant.shop_enabled,
           shop_slug: data.shop_slug ?? tenant.shop_slug,
         }
       });
-      
+
       res.json({
         success: true,
         tenant: updated,
@@ -250,26 +248,26 @@ export class TenantsController {
     try {
       const { id } = req.params;
       const { force } = req.query;
-      
+
       const tenant = await prisma.tenant.findFirst({
         where: { id: Number(id), is_deleted: false }
       });
-      
+
       if (!tenant) {
         return res.status(404).json({ error: 'Tenant not found' });
       }
-      
+
       if (tenant.total_users > 0 && !force) {
         return res.status(400).json({
           error: `لا يمكن حذف المستأجر لأنه يحتوي على ${tenant.total_users} مستخدمين نشطين`
         });
       }
-      
+
       await prisma.tenant.update({
         where: { id: Number(id) },
         data: { is_deleted: true }
       });
-      
+
       res.json({
         success: true,
         message: `تم حذف المستأجر ${tenant.name} بنجاح`
@@ -283,22 +281,22 @@ export class TenantsController {
   async toggleStatus(req: Request, res: Response) {
     try {
       const { id } = req.params;
-      
+
       const tenant = await prisma.tenant.findFirst({
         where: { id: Number(id), is_deleted: false }
       });
-      
+
       if (!tenant) {
         return res.status(404).json({ error: 'Tenant not found' });
       }
-      
+
       const updated = await prisma.tenant.update({
         where: { id: Number(id) },
         data: { is_active: !tenant.is_active }
       });
-      
+
       const status = updated.is_active ? 'نشط' : 'غير نشط';
-      
+
       res.json({
         success: true,
         message: `تم تغيير حالة المستأجر إلى ${status}`
@@ -316,15 +314,15 @@ export class TenantsController {
     try {
       const { id } = req.params;
       const { is_online, primary_server_url, primary_server_ip, primary_server_port } = req.body;
-      
+
       const tenant = await prisma.tenant.findFirst({
         where: { id: Number(id), is_deleted: false }
       });
-      
+
       if (!tenant) {
         return res.status(404).json({ error: 'Tenant not found' });
       }
-      
+
       const updated = await prisma.tenant.update({
         where: { id: Number(id) },
         data: {
@@ -336,7 +334,7 @@ export class TenantsController {
           primary_server_port: primary_server_port ?? tenant.primary_server_port,
         }
       });
-      
+
       res.json({
         success: true,
         message: 'Heartbeat received successfully',
@@ -357,26 +355,26 @@ export class TenantsController {
   }
 
   // ═══════════════════════════════════════════════════════
-  // ✅ ✅ ✅ NEBULA — تسجيل السيرفر الرئيسي
+  // ✅ NEBULA — تسجيل السيرفر الرئيسي (محفوظة للتوافق)
   // ═══════════════════════════════════════════════════════
   async registerNebula(req: Request, res: Response) {
     try {
       const { id } = req.params;
-      const { 
-        nebula_lighthouse_ip, 
-        nebula_lighthouse_port, 
+      const {
+        nebula_lighthouse_ip,
+        nebula_lighthouse_port,
         nebula_network,
-        nebula_public_ip 
+        nebula_public_ip
       } = req.body;
-      
+
       const tenant = await prisma.tenant.findFirst({
         where: { id: Number(id), is_deleted: false }
       });
-      
+
       if (!tenant) {
         return res.status(404).json({ success: false, error: 'Tenant not found' });
       }
-      
+
       const updated = await prisma.tenant.update({
         where: { id: Number(id) },
         data: {
@@ -391,9 +389,9 @@ export class TenantsController {
           last_heartbeat: new Date(),
         }
       });
-      
+
       console.log(`✅ Nebula registered: tenant=${tenant.name}, IP=${updated.nebula_public_ip}`);
-      
+
       res.json({
         success: true,
         message: 'تم تسجيل Nebula بنجاح',
@@ -414,21 +412,21 @@ export class TenantsController {
   }
 
   // ═══════════════════════════════════════════════════════
-  // ✅ ✅ ✅ NEBULA — نبضة دورية (لتحديث IP العام)
+  // ✅ NEBULA — نبضة دورية (محفوظة للتوافق)
   // ═══════════════════════════════════════════════════════
   async nebulaHeartbeat(req: Request, res: Response) {
     try {
       const { id } = req.params;
       const { nebula_public_ip } = req.body;
-      
+
       const tenant = await prisma.tenant.findFirst({
         where: { id: Number(id), is_deleted: false }
       });
-      
+
       if (!tenant) {
         return res.status(404).json({ success: false, error: 'Tenant not found' });
       }
-      
+
       const updated = await prisma.tenant.update({
         where: { id: Number(id) },
         data: {
@@ -438,7 +436,7 @@ export class TenantsController {
           last_heartbeat: new Date(),
         }
       });
-      
+
       res.json({
         success: true,
         nebula_public_ip: updated.nebula_public_ip,
@@ -451,34 +449,34 @@ export class TenantsController {
   }
 
   // ═══════════════════════════════════════════════════════
-  // ✅ ✅ ✅ SHOP — تفعيل/تعطيل المتجر
+  // ✅ SHOP — تفعيل/تعطيل المتجر
   // ═══════════════════════════════════════════════════════
   async toggleShop(req: Request, res: Response) {
     try {
       const { id } = req.params;
       const { shop_enabled } = req.body;
-      
+
       const tenant = await prisma.tenant.findFirst({
         where: { id: Number(id), is_deleted: false }
       });
-      
+
       if (!tenant) {
         return res.status(404).json({ success: false, error: 'Tenant not found' });
       }
-      
-      const newStatus = shop_enabled !== undefined 
-        ? shop_enabled 
+
+      const newStatus = shop_enabled !== undefined
+        ? shop_enabled
         : !tenant.shop_enabled;
-      
+
       const updated = await prisma.tenant.update({
         where: { id: Number(id) },
         data: { shop_enabled: newStatus }
       });
-      
+
       console.log(`✅ Shop ${newStatus ? 'enabled' : 'disabled'}: ${tenant.name}`);
-      
-      res.json({ 
-        success: true, 
+
+      res.json({
+        success: true,
         message: newStatus ? 'تم تفعيل المتجر' : 'تم تعطيل المتجر',
         shop_enabled: updated.shop_enabled,
         tenant: {
@@ -495,25 +493,25 @@ export class TenantsController {
   }
 
   // ═══════════════════════════════════════════════════════
-  // ✅ ✅ ✅ SHOP — حفظ Shop URL (من Cloudflare Service)
+  // ✅ SHOP — حفظ Shop URL (من Cloudflare Service)
   // ═══════════════════════════════════════════════════════
   async saveShopUrl(req: Request, res: Response) {
     try {
       const { id } = req.params;
       const { shop_url } = req.body;
-      
+
       if (!shop_url) {
         return res.status(400).json({ success: false, error: 'shop_url is required' });
       }
-      
+
       const tenant = await prisma.tenant.findFirst({
         where: { id: Number(id), is_deleted: false }
       });
-      
+
       if (!tenant) {
         return res.status(404).json({ success: false, error: 'Tenant not found' });
       }
-      
+
       const updated = await prisma.tenant.update({
         where: { id: Number(id) },
         data: {
@@ -521,9 +519,9 @@ export class TenantsController {
           shop_enabled: true,
         }
       });
-      
+
       console.log(`✅ Shop URL saved: ${tenant.name} → ${shop_url}`);
-      
+
       res.json({
         success: true,
         message: 'تم حفظ رابط المتجر',
@@ -536,38 +534,38 @@ export class TenantsController {
   }
 
   // ═══════════════════════════════════════════════════════
-  // ✅ ✅ ✅ SHOP — معلومات المتجر (للموقع الموحّد - بدون auth)
+  // ✅ SHOP — معلومات المتجر (للموقع الموحّد - بدون auth)
   // ═══════════════════════════════════════════════════════
   async getShopInfo(req: Request, res: Response) {
     try {
       const { id } = req.params;
-      
+
       const tenant = await prisma.tenant.findFirst({
-        where: { 
-          id: Number(id), 
+        where: {
+          id: Number(id),
           is_deleted: false,
-          is_active: true 
+          is_active: true
         }
       });
-      
+
       if (!tenant) {
         return res.status(404).json({ success: false, error: 'Tenant not found' });
       }
-      
+
       if (!tenant.shop_enabled) {
-        return res.status(403).json({ 
+        return res.status(403).json({
           success: false,
-          error: 'Shop is not enabled for this tenant' 
+          error: 'Shop is not enabled for this tenant'
         });
       }
-      
+
       if (!tenant.shop_url) {
-        return res.status(503).json({ 
+        return res.status(503).json({
           success: false,
-          error: 'Shop URL is not ready yet. Please try again later.' 
+          error: 'Shop URL is not ready yet. Please try again later.'
         });
       }
-      
+
       res.json({
         success: true,
         shop: {
@@ -590,7 +588,6 @@ export class TenantsController {
   // ═══════════════════════════════════════════════════════════
   // ✅ شراء اشتراك
   // ═══════════════════════════════════════════════════════════
-
   async purchaseShopSubscription(req: Request, res: Response) {
     try {
       const { id } = req.params;
@@ -616,7 +613,6 @@ export class TenantsController {
       }
 
       const totalPrice = monthlyPrice * Number(months);
-
       let discount = 0;
       if (Number(months) >= 12) discount = 0.20;
       else if (Number(months) >= 6) discount = 0.10;
@@ -635,7 +631,6 @@ export class TenantsController {
       });
 
       const { createPaymentSession } = require('../utils/payment');
-
       const session = await createPaymentSession({
         amount: finalAmount,
         currency: 'EGP',
@@ -648,10 +643,9 @@ export class TenantsController {
         months: Number(months),
       });
 
-      // ✅ ✅ ✅ استخدم صفحتنا الخاصة بدل PayPal
+      // ✅ استخدم صفحتنا الخاصة بدل PayPal
       const paypalOrderId = session.provider_reference;
       const amountUsd = (session as any).amount_usd || finalAmount;
-      
       const ownPaymentUrl =
         `${process.env.TALVO_API_URL}/api/v1/checkout/pay/` +
         `${paypalOrderId}?ref=${subscriptionLog.id}&amount=${amountUsd.toFixed(2)}`;
@@ -674,7 +668,6 @@ export class TenantsController {
         amount_usd: amountUsd,
         message: 'اتبع رابط الدفع',
       });
-
     } catch (error: any) {
       console.error('Purchase error:', error.response?.data || error.message);
       res.status(500).json({
@@ -687,7 +680,6 @@ export class TenantsController {
   // ═══════════════════════════════════════════════════════════
   // ✅ رجوع ناجح من PayPal
   // ═══════════════════════════════════════════════════════════
-
   async shopSubscriptionSuccess(req: Request, res: Response) {
     try {
       const { ref, token } = req.query;
@@ -738,35 +730,34 @@ export class TenantsController {
       });
 
       res.send(`
-        <!DOCTYPE html>
-        <html dir="rtl" lang="ar">
-        <head>
-          <meta charset="UTF-8">
-          <title>✅ تم الدفع</title>
-          <style>
-            body { font-family: sans-serif; background: #f5f7fa; display: flex;
-                  align-items: center; justify-content: center;
-                  min-height: 100vh; margin: 0; }
-            .card { background: white; border-radius: 20px; padding: 60px 40px;
-                    text-align: center; max-width: 500px;
-                    box-shadow: 0 20px 60px rgba(0,0,0,0.1); }
-            .icon { font-size: 80px; margin-bottom: 20px; }
-            h1 { color: #198754; }
-            .hint { background: #d1e7dd; color: #0f5132; padding: 14px 20px;
-                    border-radius: 12px; margin-top: 24px; }
-          </style>
-        </head>
-        <body>
-          <div class="card">
-            <div class="icon">✅</div>
-            <h1>تم الدفع بنجاح!</h1>
-            <p>تم تفعيل اشتراك المتجر.</p>
-            <div class="hint">يمكنك إغلاق النافذة والعودة للتطبيق</div>
-          </div>
-        </body>
-        </html>
-      `);
-
+<!DOCTYPE html>
+<html dir="rtl" lang="ar">
+<head>
+<meta charset="UTF-8">
+<title>✅ تم الدفع</title>
+<style>
+body { font-family: sans-serif; background: #f5f7fa; display: flex;
+align-items: center; justify-content: center;
+min-height: 100vh; margin: 0; }
+.card { background: white; border-radius: 20px; padding: 60px 40px;
+text-align: center; max-width: 500px;
+box-shadow: 0 20px 60px rgba(0,0,0,0.1); }
+.icon { font-size: 80px; margin-bottom: 20px; }
+h1 { color: #198754; }
+.hint { background: #d1e7dd; color: #0f5132; padding: 14px 20px;
+border-radius: 12px; margin-top: 24px; }
+</style>
+</head>
+<body>
+<div class="card">
+<div class="icon">✅</div>
+<h1>تم الدفع بنجاح!</h1>
+<p>تم تفعيل اشتراك المتجر.</p>
+<div class="hint">يمكنك إغلاق النافذة والعودة للتطبيق</div>
+</div>
+</body>
+</html>
+`);
     } catch (error: any) {
       console.error('Success handler error:', error.response?.data || error.message);
       res.status(500).send('فشل تأكيد الدفع');
@@ -776,7 +767,6 @@ export class TenantsController {
   // ═══════════════════════════════════════════════════════════
   // ✅ رجوع ملغي
   // ═══════════════════════════════════════════════════════════
-
   async shopSubscriptionCancel(req: Request, res: Response) {
     const { ref } = req.query;
 
@@ -788,35 +778,34 @@ export class TenantsController {
     }
 
     res.send(`
-      <!DOCTYPE html>
-      <html dir="rtl" lang="ar">
-      <head>
-        <meta charset="UTF-8">
-        <title>❌ إلغاء</title>
-        <style>
-          body { font-family: sans-serif; display: flex; align-items: center;
-                justify-content: center; min-height: 100vh; margin: 0;
-                background: #f5f7fa; }
-          .card { background: white; border-radius: 20px; padding: 60px 40px;
-                  text-align: center; box-shadow: 0 20px 60px rgba(0,0,0,0.1); }
-          .icon { font-size: 80px; margin-bottom: 20px; }
-          h1 { color: #dc3545; }
-        </style>
-      </head>
-      <body>
-        <div class="card">
-          <div class="icon">❌</div>
-          <h1>تم إلغاء الدفع</h1>
-        </div>
-      </body>
-      </html>
-    `);
+<!DOCTYPE html>
+<html dir="rtl" lang="ar">
+<head>
+<meta charset="UTF-8">
+<title>❌ إلغاء</title>
+<style>
+body { font-family: sans-serif; display: flex; align-items: center;
+justify-content: center; min-height: 100vh; margin: 0;
+background: #f5f7fa; }
+.card { background: white; border-radius: 20px; padding: 60px 40px;
+text-align: center; box-shadow: 0 20px 60px rgba(0,0,0,0.1); }
+.icon { font-size: 80px; margin-bottom: 20px; }
+h1 { color: #dc3545; }
+</style>
+</head>
+<body>
+<div class="card">
+<div class="icon">❌</div>
+<h1>تم إلغاء الدفع</h1>
+</div>
+</body>
+</html>
+`);
   }
 
   // ═══════════════════════════════════════════════════════════
   // ✅ حالة الاشتراك
   // ═══════════════════════════════════════════════════════════
-
   async getShopSubscriptionStatus(req: Request, res: Response) {
     try {
       const { id } = req.params;
@@ -839,15 +828,14 @@ export class TenantsController {
           shop_subscription_end: (tenant as any).shop_subscription_end,
         } : null,
       });
-
     } catch (error) {
       res.status(500).json({ error: 'Failed' });
     }
   }
-    // ═══════════════════════════════════════════════════════════
+
+  // ═══════════════════════════════════════════════════════════
   // ✅ Webhook من PayPal
   // ═══════════════════════════════════════════════════════════
-
   async shopSubscriptionWebhook(req: Request, res: Response) {
     try {
       console.log('📥 PayPal Webhook received');
@@ -861,7 +849,6 @@ export class TenantsController {
       // ═══════════════════════════════════════════════════════
       // ✅ معالجة الأحداث
       // ═══════════════════════════════════════════════════════
-
       switch (eventType) {
         case 'PAYMENT.CAPTURE.COMPLETED': {
           const customId = resource?.custom_id || '';
@@ -921,7 +908,6 @@ export class TenantsController {
         case 'PAYMENT.CAPTURE.DENIED': {
           const customId = resource?.custom_id || '';
           const [tenantId] = customId.split('|');
-
           console.log(`❌ Payment denied: tenant=${tenantId}`);
 
           if (tenantId) {
@@ -939,7 +925,6 @@ export class TenantsController {
         case 'PAYMENT.CAPTURE.REFUNDED': {
           const customId = resource?.custom_id || '';
           const [tenantId] = customId.split('|');
-
           console.log(`💸 Payment refunded: tenant=${tenantId}`);
 
           if (tenantId) {
@@ -973,7 +958,6 @@ export class TenantsController {
 
       // ✅ رد سريع
       return res.status(200).json({ received: true });
-
     } catch (error: any) {
       console.error('❌ Webhook error:', error);
       // ✅ رجّع 200 لتجنب إعادة المحاولة
@@ -984,21 +968,21 @@ export class TenantsController {
     }
   }
 
-    // ═══════════════════════════════════════════════════════
-  // ✅ ✅ ✅ RESOLVE — قبول tenant_id أو shop_slug
+  // ═══════════════════════════════════════════════════════
+  // ✅ RESOLVE — قبول tenant_id أو shop_slug
   // ═══════════════════════════════════════════════════════
   async resolve(req: Request, res: Response) {
     try {
       const { identifier } = req.params;
-      
+
       if (!identifier) {
         return res.status(400).json({ success: false, error: 'Missing identifier' });
       }
 
       // ✅ هل identifier رقم؟
       const isNumeric = /^\d+$/.test(identifier);
-      
       let tenant;
+
       if (isNumeric) {
         tenant = await prisma.tenant.findFirst({
           where: { id: Number(identifier), is_deleted: false }
@@ -1008,35 +992,35 @@ export class TenantsController {
           where: { shop_slug: identifier, is_deleted: false }
         });
       }
-      
+
       if (!tenant) {
-        return res.status(404).json({ 
-          success: false, 
-          error: 'Shop not found' 
+        return res.status(404).json({
+          success: false,
+          error: 'Shop not found'
         });
       }
-      
+
       if (!tenant.is_active) {
-        return res.status(403).json({ 
-          success: false, 
-          error: 'Tenant is not active' 
+        return res.status(403).json({
+          success: false,
+          error: 'Tenant is not active'
         });
       }
-      
+
       if (!tenant.shop_enabled) {
-        return res.status(403).json({ 
-          success: false, 
-          error: 'Shop is not enabled for this tenant' 
+        return res.status(403).json({
+          success: false,
+          error: 'Shop is not enabled for this tenant'
         });
       }
-      
+
       if (!tenant.shop_url) {
-        return res.status(503).json({ 
-          success: false, 
-          error: 'Shop URL is not ready yet. Please try again later.' 
+        return res.status(503).json({
+          success: false,
+          error: 'Shop URL is not ready yet. Please try again later.'
         });
       }
-      
+
       res.json({
         success: true,
         tenant_id: tenant.id,
@@ -1056,59 +1040,59 @@ export class TenantsController {
   }
 
   // ═══════════════════════════════════════════════════════
-  // ✅ ✅ ✅ CHECK SLUG — هل الـ slug متاح؟
+  // ✅ CHECK SLUG — هل الـ slug متاح؟
   // ═══════════════════════════════════════════════════════
   async checkSlugAvailability(req: Request, res: Response) {
     try {
       const { slug } = req.params;
-      
+
       if (!slug || slug.length < 3) {
-        return res.status(400).json({ 
-          success: false, 
+        return res.status(400).json({
+          success: false,
           error: 'Slug must be at least 3 characters',
           available: false
         });
       }
-      
+
       if (slug.length > 50) {
-        return res.status(400).json({ 
-          success: false, 
+        return res.status(400).json({
+          success: false,
           error: 'Slug must be at most 50 characters',
           available: false
         });
       }
-      
+
       if (!/^[a-z0-9-]+$/.test(slug)) {
-        return res.status(400).json({ 
-          success: false, 
+        return res.status(400).json({
+          success: false,
           error: 'Slug must contain only lowercase letters, numbers, and hyphens',
           available: false
         });
       }
-      
+
       // ✅ محجوزات
       const reservedSlugs = [
-        'login', 'register', 'cart', 'checkout', 'account', 
-        'orders', 'products', 'search', 'admin', 'api', 
+        'login', 'register', 'cart', 'checkout', 'account',
+        'orders', 'products', 'search', 'admin', 'api',
         'shop', 'store', 'p', 'product', 'category', 'about',
         'help', 'support', 'contact', 'terms', 'privacy'
       ];
-      
+
       if (reservedSlugs.includes(slug)) {
-        return res.json({ 
-          success: true, 
+        return res.json({
+          success: true,
           available: false,
           reason: 'Slug is reserved'
         });
       }
-      
+
       const existing = await prisma.tenant.findFirst({
-        where: { 
-          shop_slug: slug, 
-          is_deleted: false 
+        where: {
+          shop_slug: slug,
+          is_deleted: false
         }
       });
-      
+
       res.json({
         success: true,
         available: !existing,

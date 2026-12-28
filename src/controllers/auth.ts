@@ -1,13 +1,12 @@
-
 import { Request, Response } from 'express';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
-import { PrismaClient } from '@prisma/client';
+import { prisma } from '../models';
 
-const prisma = new PrismaClient();
 const SECRET_KEY = process.env.SECRET_KEY || 'talvo-admin-secret-key-2026-super-secure';
 
 export class AuthController {
+
   // ✅ أضف هذه الدالة الجديدة
   async registerSystemAdmin(req: Request, res: Response) {
     try {
@@ -24,9 +23,9 @@ export class AuthController {
       });
 
       if (existing) {
-        return res.status(400).json({ 
+        return res.status(400).json({
           success: false,
-          message: 'اسم المستخدم أو البريد الإلكتروني موجود بالفعل' 
+          message: 'اسم المستخدم أو البريد الإلكتروني موجود بالفعل'
         });
       }
 
@@ -58,9 +57,9 @@ export class AuthController {
       });
     } catch (error) {
       console.error('Register error:', error);
-      res.status(500).json({ 
+      res.status(500).json({
         success: false,
-        message: 'فشل إنشاء المستخدم' 
+        message: 'فشل إنشاء المستخدم'
       });
     }
   }

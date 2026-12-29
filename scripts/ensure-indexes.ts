@@ -26,7 +26,10 @@ const PLAN: Record<string, ReturnType<typeof idx>[]> = {
   ],
   branches: [
     uqS('branch_code'), uqS('sync_id'),
-    idx({ tenant_id: 1, is_deleted: 1 }), idx({ is_active: 1 }), idx({ is_online: 1 }),
+    idx({ tenant_id: 1, is_deleted: 1 }), 
+    idx({ is_active: 1 }), 
+    idx({ is_online: 1 }),
+    idx({ bound_device_id: 1 }), // ✅ جديد: للتحقق السريع من الجهاز
   ],
   users: [
     uqS('username'), uqS('email'), uqN('employee_id'), uqS('sync_id'),

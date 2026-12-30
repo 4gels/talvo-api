@@ -62,4 +62,9 @@ router.post('/:id/confirm-nebula-cert', authMiddleware, (req: Request, res: Resp
   branchesController.confirmNebulaCert(req, res)
 );
 
+// ✅ ✅ ✅ فك ربط الفرع بالجهاز (للمدير)
+router.post('/:id/unbind-device', authMiddleware, (req: Request, res: Response) =>
+  branchesController.unbindDevice(req, res)
+);
+
 export default router;

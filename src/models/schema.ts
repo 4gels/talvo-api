@@ -59,7 +59,8 @@ export const MODELS: Record<string, ModelDef> = {
     defaults: () => ({
       ...sync(), ...stamps(),
       ...nul('arabic_name', 'last_seen', 'last_login', 'device_name', 'device_ip',
-        'nebula_device_id', 'nebula_vpn_ip', 'nebula_cert_issued_at', 'nebula_join_password_hash'),
+        'nebula_device_id', 'nebula_vpn_ip', 'nebula_cert_issued_at', 'nebula_join_password_hash',
+        'bound_device_id'), // ✅ جديد: معرف الجهاز المرتبط
       is_active: true, is_online: false, total_users: 0, nebula_cert_issued: false,
     }),
     relations: { tenant: { model: 'tenant', localField: 'tenant_id' } },
